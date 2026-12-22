@@ -443,27 +443,42 @@
 
     <main id="viewport">
         <div id="map">
+
             {% for building in buildings %}
-            <div class="building {{ building.type }}" data-id="{{ building.id }}" data-type="{{ building.type }}"
-                data-level="{{ building.level }}" data-upgrading="{% if building.is_upgrading %}1{% else %}0{% endif %}"
-                data-finish="{{ building.upgrade_finish_time|date:'c'|default:'' }}"
-                style="left: {{ building.pos_x }}px; top: {{ building.pos_y }}px;">
+            <div class="building {{ building.building_type }}" data-id="{{ building.id }}"
+                data-type="{{ building.building_type }}" data-level="{{ building.level }}"
+                data-upgrading="{% if building.is_upgrading %}1{% else %}0{% endif %}"
+                data-finish="{{ building.upgrade_finish_time|date:'c'|default:'' }}" style="
+        left: {{ building.x_position }}%;
+        top: {{ building.y_position }}%;
+    ">
                 <div class="building-visual">
                     <span>
-                        {% if building.type == 'town_hall' %}🏰 تالار شهر
-                        {% elif building.type == 'gold_mine' %}⛏️ معدن طلا
-                        {% elif building.type == 'elixir_pump' %}🧪 پمپ اکسیر
-                        {% elif building.type == 'wall' %}🧱
-                        {% elif building.type == 'cannon' %}💣 توپ
-                        {% else %}{{ building.type }}{% endif %}
+                        {% if building.building_type == 'town_hall' %}
+                        🏰 تالار شهر
+                        {% elif building.building_type == 'gold_mine' %}
+                        ⛏️ معدن طلا
+                        {% elif building.building_type == 'elixir_pump' %}
+                        🧪 پمپ اکسیر
+                        {% elif building.building_type == 'wall' %}
+                        🧱 دیوار
+                        {% elif building.building_type == 'cannon' %}
+                        💣 توپ
+                        {% else %}
+                        {{ building.get_building_type_display }}
+                        {% endif %}
                     </span>
                     <span>سطح {{ building.level }}</span>
                 </div>
+
                 {% if building.is_upgrading %}
-                <div class="upgrade-timer" data-timer>در حال ارتقا</div>
+                <div class="upgrade-timer" data-timer>
+                    در حال ارتقا
+                </div>
                 {% endif %}
             </div>
             {% endfor %}
+
         </div>
     </main>
 
@@ -701,34 +716,33 @@
         });
 
         /* مرکز کردن نمای اولیه نقشه */
+
         window.addEventListener("load", () => {
             renderShop();
-            // ۱. پیدا کردن تالار شهر یا مرکز نقشه
-            const townHall = document.querySelector(".building.town_hall");
-            const mapElement = document.getElementById("map");
-            const viewport = document.getElementById("viewport");
 
-            // ۲. محاسبه مرکز نقشه
-            // چون نقشه ما ۵۰۰۰ در ۵۰۰۰ است، مرکز آن ۲۵۰۰ است
-            const centerX = 2500 / 2;
-            const centerY = 2500 / 2;
+            const townHall = document.querySelector(
+                ".building.town_hall"
+            );
 
-            // ۳. تنظیم اسکرول ویوپورت روی مرکز
-            // ما باید اسکرول را طوری تنظیم کنیم که مرکز نقشه در مرکز ویوپورت قرار بگیرد
-            // فرمول: مرکز نقشه - (نصف عرض ویوپورت)
-            const viewWidth = window.innerWidth / 2;
-            const viewHeight = window.innerHeight / 2;
-
-            // اعمال اسکرول
-            viewport.scrollLeft = (2500 / 2) - viewWidth;
-            viewport.scrollTop = (2500 / 2) - viewHeight;
-
-            // ۴. اگر تالار شهر وجود دارد، اول روی آن زوم کن (اختیاری)
-            if (townHall) {
-                // این باعث می‌شود در لحظه اول، تمرکز روی تالار باشد
-                console.log("Center set to Map Center");
+            if (!townHall) {
+                console.error("Town Hall not found!");
+                showToast("تالار شهر پیدا نشد!");
+                return;
             }
+
+            // Center camera on Town Hall
+            const centerX = townHall.offsetLeft;
+            const centerY = townHall.offsetTop;
+
+            viewport.scrollLeft =
+                centerX - viewport.clientWidth / 2;
+
+            viewport.scrollTop =
+                centerY - viewport.clientHeight / 2;
+
+            console.log("Town Hall centered:", centerX, centerY);
         });
+
 
 
         /* کشیدن نقشه با ماوس */

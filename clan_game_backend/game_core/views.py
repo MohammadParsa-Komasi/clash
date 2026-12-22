@@ -168,10 +168,11 @@ def serialize_building(b):
 
 @login_required
 def game_index(request):
-    profile, created = PlayerProfile.objects.get_or_create(user=request.user)
+    profile, created = PlayerProfile.objects.get_or_create(
+        user=request.user
+    )
 
-    if created:
-        create_initial_village(profile)
+    create_initial_village(profile)
 
     # Update building statuses
     buildings = Building.objects.filter(player=profile)
@@ -202,15 +203,43 @@ def game_index(request):
     return render(request, 'game_core/game_index.html', context)
 
 
+@transaction.atomic
 def create_initial_village(profile):
-    Building.objects.create(
-        player=profile,
-        building_type='town_hall',
-        level=1,
-        x_position=50.0,
-        y_position=50.0,
-        last_resource_generated=timezone.now(),
+
+    town_halls = list(
+        Building.objects.filter(
+            player=profile,
+            building_type="town_hall"
+        ).order_by("id")
     )
+
+    if not town_halls:
+        return Building.objects.create(
+            player=profile,
+            building_type="town_hall",
+            level=profile.town_hall_level,
+            x_position=50.0,
+            y_position=50.0,
+            last_resource_generated=timezone.now()
+        )
+
+    town_hall = town_halls[0]
+
+    # Remove accidental duplicate Town Halls
+    if len(town_halls) > 1:
+        Building.objects.filter(
+            id__in=[b.id for b in town_halls[1:]]
+        ).delete()
+
+    # Keep Town Hall in the center
+    if town_hall.x_position != 50.0 or town_hall.y_position != 50.0:
+        town_hall.x_position = 50.0
+        town_hall.y_position = 50.0
+        town_hall.save(
+            update_fields=["x_position", "y_position"]
+        )
+
+    return town_hall
 
 
 @require_POST
