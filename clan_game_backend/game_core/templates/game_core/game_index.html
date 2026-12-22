@@ -1,0 +1,812 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>دهکده من</title>
+
+    <style>
+        :root {
+            --panel: rgba(20, 27, 35, .96);
+            --panel-border: rgba(255, 255, 255, .13);
+            --gold: #f5c542;
+            --purple: #c267e8;
+            --green: #52c96b;
+            --red: #ef5c5c;
+            --map-size: 3000px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            color: #fff;
+            background: #111820;
+            font-family: Tahoma, Arial, sans-serif;
+        }
+
+        button {
+            font: inherit;
+        }
+
+        /* محیط نقشه */
+        #viewport {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            /* اسکرول مرورگر را کاملاً می‌بندیم */
+            cursor: grab;
+            background: #111820;
+        }
+
+        #viewport.dragging {
+            cursor: grabbing;
+        }
+
+        #map {
+            position: absolute;
+            width: var(--map-size);
+            height: var(--map-size);
+            overflow: hidden;
+            background-color: #467d38;
+            background-image:
+                linear-gradient(45deg, rgba(255, 255, 255, .025) 25%, transparent 25%),
+                linear-gradient(-45deg, rgba(255, 255, 255, .025) 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, rgba(0, 0, 0, .035) 75%),
+                linear-gradient(-45deg, transparent 75%, rgba(0, 0, 0, .035) 75%);
+            background-size: 150px 150px;
+            transform-origin: center center;
+        }
+
+        .zoom-controls {
+            position: fixed;
+            z-index: 30;
+            bottom: 24px;
+            left: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .zoom-btn {
+            width: 40px;
+            height: 40px;
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            color: #fff;
+            border-radius: 8px;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        /* نوار منابع */
+
+        #resource-bar,
+        .side-buttons,
+        #shop,
+        .zoom-controls,
+        #building-dialog,
+        #toast {
+            position: fixed;
+            z-index: 100;
+            /* همیشه بالاتر از نقشه */
+        }
+
+        #resource-bar {
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 12px;
+            padding: 10px 14px;
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            border-radius: 16px;
+            box-shadow: 0 8px 26px #0007;
+        }
+
+        .resource {
+            min-width: 110px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 8px 12px;
+            border-radius: 10px;
+            background: #ffffff0d;
+            font-weight: bold;
+        }
+
+        .resource.gold {
+            color: var(--gold);
+        }
+
+        .resource.elixir {
+            color: var(--purple);
+        }
+
+        /* دکمه‌های کناری */
+        .side-buttons {
+            position: fixed;
+            z-index: 25;
+            right: 16px;
+            top: 50%;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            transform: translateY(-50%);
+        }
+
+        .side-button {
+            min-width: 105px;
+            padding: 12px 14px;
+            color: #fff;
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 5px 18px #0005;
+        }
+
+        .side-button:hover {
+            background: #2b3946;
+        }
+
+        #build-button {
+            border-color: #e6b83c;
+        }
+
+        /* پنل فروشگاه */
+        #shop {
+            position: fixed;
+            z-index: 40;
+            top: 0;
+            right: 0;
+            width: min(360px, 92vw);
+            height: 100vh;
+            padding: 20px;
+            overflow-y: auto;
+            background: var(--panel);
+            border-left: 1px solid var(--panel-border);
+            box-shadow: -12px 0 35px #0008;
+            transform: translateX(110%);
+            transition: transform .25s ease;
+        }
+
+        #shop.open {
+            transform: translateX(0);
+        }
+
+        .shop-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .shop-header h2 {
+            margin: 0;
+            font-size: 21px;
+        }
+
+        #close-shop {
+            width: 36px;
+            height: 36px;
+            color: #fff;
+            background: #ffffff16;
+            border: 0;
+            border-radius: 9px;
+            cursor: pointer;
+        }
+
+        .shop-item {
+            margin: 10px 0;
+            padding: 14px;
+            background: #ffffff0b;
+            border: 1px solid var(--panel-border);
+            border-radius: 13px;
+        }
+
+        .shop-item h3 {
+            margin: 0 0 7px;
+            font-size: 16px;
+        }
+
+        .shop-item p {
+            margin: 0 0 12px;
+            color: #c7d0d8;
+            font-size: 13px;
+        }
+
+        .price {
+            margin-bottom: 12px;
+            color: var(--gold);
+            font-weight: bold;
+        }
+
+        .buy-button,
+        .action-button {
+            width: 100%;
+            padding: 10px;
+            color: #fff;
+            background: #258c4c;
+            border: 0;
+            border-radius: 9px;
+            cursor: pointer;
+        }
+
+        .buy-button:hover,
+        .action-button:hover {
+            background: #31a85d;
+        }
+
+        .buy-button:disabled,
+        .action-button:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+
+        /* ساختمان روی نقشه */
+        .building {
+            position: absolute;
+            z-index: 2;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            user-select: none;
+            transform: translate(-50%, -50%);
+        }
+
+        .building-visual {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            padding: 4px;
+            border: 2px solid #ffffff44;
+            border-radius: 12px;
+            color: #fff;
+            text-align: center;
+            font-size: 11px;
+            font-weight: bold;
+            line-height: 1.5;
+            text-shadow: 0 1px 3px #000;
+            box-shadow: 0 6px 14px #0006;
+        }
+
+        .town_hall .building-visual {
+            background: linear-gradient(145deg, #62798d, #263746);
+            border-color: #f4cb4e;
+        }
+
+        .gold_mine .building-visual {
+            background: linear-gradient(145deg, #e6bd35, #936d11);
+        }
+
+        .elixir_pump .building-visual {
+            background: linear-gradient(145deg, #d66de8, #703794);
+        }
+
+        .wall .building-visual {
+            border-radius: 5px;
+            background: linear-gradient(145deg, #a8b0b3, #58636b);
+        }
+
+        .cannon .building-visual {
+            background: linear-gradient(145deg, #77818a, #343c43);
+        }
+
+        .upgrade-timer {
+            position: absolute;
+            top: -22px;
+            padding: 3px 7px;
+            color: #fff;
+            background: #15191feF;
+            border: 1px solid #ffffff30;
+            border-radius: 7px;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        /* پیام‌ها و پنجره ساختمان */
+        #toast {
+            position: fixed;
+            z-index: 60;
+            left: 50%;
+            bottom: 24px;
+            transform: translate(-50%, 20px);
+            padding: 12px 18px;
+            background: #151c24;
+            border: 1px solid var(--panel-border);
+            border-radius: 10px;
+            opacity: 0;
+            pointer-events: none;
+            transition: .2s;
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translate(-50%, 0);
+        }
+
+        #building-dialog {
+            position: fixed;
+            z-index: 50;
+            left: 50%;
+            top: 50%;
+            width: min(320px, 90vw);
+            padding: 18px;
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            border-radius: 15px;
+            box-shadow: 0 12px 45px #0009;
+            transform: translate(-50%, -50%);
+            display: none;
+        }
+
+        #building-dialog.open {
+            display: block;
+        }
+
+        #dialog-title {
+            margin: 0 0 8px;
+        }
+
+        #dialog-info {
+            margin: 0 0 14px;
+            color: #d1d8df;
+        }
+
+        #cancel-placement {
+            position: fixed;
+            z-index: 30;
+            left: 50%;
+            bottom: 22px;
+            display: none;
+            transform: translateX(-50%);
+            padding: 11px 18px;
+            color: white;
+            background: #a93232;
+            border: 0;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        #cancel-placement.show {
+            display: block;
+        }
+
+        @media (max-width: 600px) {
+            #resource-bar {
+                top: 8px;
+                gap: 5px;
+                padding: 6px;
+            }
+
+            .resource {
+                min-width: 85px;
+                padding: 7px;
+                font-size: 13px;
+            }
+
+            .side-buttons {
+                right: 8px;
+            }
+
+            .side-button {
+                min-width: 84px;
+                padding: 10px 8px;
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    {% csrf_token %}
+
+    <div id="resource-bar">
+        <div class="resource gold">🪙 <span>طلا</span> <span id="gold-value">{{ player_profile.gold|default:0 }}</span>
+        </div>
+        <div class="resource elixir">🧪 <span>اکسیر</span> <span id="elixir-value">{{ player_profile.elixir|default:0
+                }}</span></div>
+        <div class="resource">🏰 <span>تالار</span> <span id="townhall-level">{{ town_hall_level|default:1 }}</span>
+        </div>
+    </div>
+
+    <div class="side-buttons">
+        <button class="side-button" id="build-button" type="button">🏗️ ساخت</button>
+        <button class="side-button" id="collect-button" type="button">📦 جمع‌آوری</button>
+    </div>
+
+    <aside id="shop" aria-hidden="true">
+        <div class="shop-header">
+            <h2>فروشگاه ساختمان‌ها</h2>
+            <button id="close-shop" type="button" aria-label="بستن">✕</button>
+        </div>
+        <div id="shop-items"></div>
+    </aside>
+
+    <div class="zoom-controls">
+        <button class="zoom-btn" onclick="changeZoom(0.1)">+</button>
+        <button class="zoom-btn" onclick="changeZoom(-0.1)">−</button>
+    </div>
+
+
+    <main id="viewport">
+        <div id="map">
+            {% for building in buildings %}
+            <div class="building {{ building.type }}" data-id="{{ building.id }}" data-type="{{ building.type }}"
+                data-level="{{ building.level }}" data-upgrading="{% if building.is_upgrading %}1{% else %}0{% endif %}"
+                data-finish="{{ building.upgrade_finish_time|date:'c'|default:'' }}"
+                style="left: {{ building.pos_x }}px; top: {{ building.pos_y }}px;">
+                <div class="building-visual">
+                    <span>
+                        {% if building.type == 'town_hall' %}🏰 تالار شهر
+                        {% elif building.type == 'gold_mine' %}⛏️ معدن طلا
+                        {% elif building.type == 'elixir_pump' %}🧪 پمپ اکسیر
+                        {% elif building.type == 'wall' %}🧱
+                        {% elif building.type == 'cannon' %}💣 توپ
+                        {% else %}{{ building.type }}{% endif %}
+                    </span>
+                    <span>سطح {{ building.level }}</span>
+                </div>
+                {% if building.is_upgrading %}
+                <div class="upgrade-timer" data-timer>در حال ارتقا</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </main>
+
+    <button id="cancel-placement" type="button">لغو ساخت</button>
+
+    <section id="building-dialog">
+        <h3 id="dialog-title"></h3>
+        <p id="dialog-info"></p>
+        <button class="action-button" id="upgrade-button" type="button">ارتقا</button>
+        <button class="action-button" id="close-dialog" type="button"
+            style="margin-top:8px;background:#485562">بستن</button>
+    </section>
+
+    <div id="toast" role="status"></div>
+
+    <script>
+        /*
+         * این مسیرها باید با game_core/urls.py هماهنگ باشند.
+         * نام route را تغییر نده مگر اینکه در urls.py هم تغییرش داده باشی.
+         */
+        const BUILD_URL = "/build_building/";
+        const UPGRADE_URL = id => `/upgrade_building/${id}/`;
+        const COLLECT_URL = "/produce-resources/";
+
+        /*
+         * اندازه و هزینه‌های فروشگاه باید با BUILDINGS/BUILDING_CATALOG
+         * و اعتبارسنجی سمت سرور شما یکی باشند.
+         * سرور باید هزینه را خودش محاسبه کند و به cost ارسالی اعتماد نکند.
+         */
+        const SHOP_ITEMS = [
+            { type: "gold_mine", name: "معدن طلا", icon: "⛏️", cost: "طلا: 250", width: 64, height: 64 },
+            { type: "elixir_pump", name: "پمپ اکسیر", icon: "🧪", cost: "طلا: 250", width: 64, height: 64 },
+            { type: "cannon", name: "توپ", icon: "💣", cost: "طلا: 300", width: 64, height: 64 },
+            { type: "wall", name: "دیوار", icon: "🧱", cost: "طلا: 50", width: 24, height: 24 }
+        ];
+
+        const viewport = document.getElementById("viewport");
+        const map = document.getElementById("map");
+        const shop = document.getElementById("shop");
+        const toast = document.getElementById("toast");
+        const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]").value;
+
+        let placementType = null;
+        let selectedBuildingId = null;
+        let toastTimer = null;
+
+        function showToast(message) {
+            toast.textContent = message;
+            toast.classList.add("show");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove("show"), 3000);
+        }
+
+        function openShop() {
+            shop.classList.add("open");
+            shop.setAttribute("aria-hidden", "false");
+        }
+
+        function closeShop() {
+            shop.classList.remove("open");
+            shop.setAttribute("aria-hidden", "true");
+        }
+
+        document.getElementById("build-button").addEventListener("click", openShop);
+        document.getElementById("close-shop").addEventListener("click", closeShop);
+
+        function renderShop() {
+            const container = document.getElementById("shop-items");
+            container.innerHTML = "";
+
+            SHOP_ITEMS.forEach(item => {
+                const card = document.createElement("article");
+                card.className = "shop-item";
+
+                const title = document.createElement("h3");
+                title.textContent = `${item.icon} ${item.name}`;
+
+                const description = document.createElement("p");
+                description.textContent = "برای ساخت، دکمه را بزنید و سپس محل ساختمان را روی نقشه انتخاب کنید.";
+
+                const price = document.createElement("div");
+                price.className = "price";
+                price.textContent = `هزینه: ${item.cost}`;
+
+                const button = document.createElement("button");
+                button.className = "buy-button";
+                button.type = "button";
+                button.textContent = "انتخاب محل ساخت";
+                button.addEventListener("click", () => {
+                    placementType = item.type;
+                    closeShop();
+                    document.getElementById("cancel-placement").classList.add("show");
+                    showToast("روی محل دلخواه نقشه کلیک کن تا ساختمان ساخته شود.");
+                });
+
+                card.append(title, description, price, button);
+                container.appendChild(card);
+            });
+        }
+
+        function getCookie(name) {
+            const cookie = document.cookie
+                .split(";")
+                .map(item => item.trim())
+                .find(item => item.startsWith(name + "="));
+            return cookie ? decodeURIComponent(cookie.substring(name.length + 1)) : null;
+        }
+
+        async function postJSON(url, body = {}) {
+            const response = await fetch(url, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken") || csrfToken,
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: JSON.stringify(body)
+            });
+
+            let data;
+            try {
+                data = await response.json();
+            } catch {
+                throw new Error(`پاسخ سرور JSON نیست (HTTP ${response.status}). آدرس و view را بررسی کن.`);
+            }
+
+            if (!response.ok || data.success === false) {
+                throw new Error(data.error || data.message || `درخواست ناموفق بود (${response.status})`);
+            }
+            return data;
+        }
+
+        map.addEventListener("click", async event => {
+            if (!placementType) return;
+            if (event.target.closest(".building")) return;
+
+            const rect = map.getBoundingClientRect();
+            const x = Math.round(event.clientX - rect.left);
+            const y = Math.round(event.clientY - rect.top);
+
+            try {
+                /*
+                 * اگر view شما مختصات را pos_x/pos_y می‌خواهد،
+                 * کلیدهای x و y را در همین body به pos_x و pos_y تغییر بده.
+                 */
+                const result = await postJSON(BUILD_URL, {
+                    type: placementType,
+                    x: x,
+                    y: y
+                });
+
+                showToast(result.message || "ساختمان ساخته شد.");
+                setTimeout(() => location.reload(), 700);
+            } catch (error) {
+                showToast(error.message);
+            } finally {
+                placementType = null;
+                document.getElementById("cancel-placement").classList.remove("show");
+            }
+        });
+
+        document.getElementById("cancel-placement").addEventListener("click", () => {
+            placementType = null;
+            document.getElementById("cancel-placement").classList.remove("show");
+            showToast("ساخت لغو شد.");
+        });
+
+        const dialog = document.getElementById("building-dialog");
+
+        document.querySelectorAll(".building").forEach(building => {
+            const type = building.dataset.type;
+            const item = SHOP_ITEMS.find(entry => entry.type === type);
+            const visual = building.querySelector(".building-visual");
+
+            if (type === "wall") {
+                building.style.width = "24px";
+                building.style.height = "24px";
+            } else {
+                building.style.width = `${item ? item.width : (type === "town_hall" ? 96 : 64)}px`;
+                building.style.height = `${item ? item.height : (type === "town_hall" ? 96 : 64)}px`;
+            }
+
+            building.addEventListener("click", event => {
+                event.stopPropagation();
+                if (placementType) return;
+
+                selectedBuildingId = building.dataset.id;
+                const level = building.dataset.level;
+                document.getElementById("dialog-title").textContent =
+                    `${item ? item.name : "ساختمان"} — سطح ${level}`;
+
+                document.getElementById("dialog-info").textContent =
+                    building.dataset.upgrading === "1"
+                        ? "این ساختمان در حال ارتقاست."
+                        : "برای ارتقای ساختمان دکمه زیر را بزن.";
+
+                const upgradeButton = document.getElementById("upgrade-button");
+                upgradeButton.disabled = building.dataset.upgrading === "1";
+                upgradeButton.textContent =
+                    building.dataset.upgrading === "1" ? "در حال ارتقا" : "ارتقا";
+
+                dialog.classList.add("open");
+            });
+        });
+
+        document.getElementById("close-dialog").addEventListener("click", () => {
+            dialog.classList.remove("open");
+        });
+
+        document.getElementById("upgrade-button").addEventListener("click", async () => {
+            if (!selectedBuildingId) return;
+            try {
+                const result = await postJSON(UPGRADE_URL(selectedBuildingId));
+                showToast(result.message || "ارتقا شروع شد.");
+                setTimeout(() => location.reload(), 700);
+            } catch (error) {
+                showToast(error.message);
+            }
+        });
+
+        document.getElementById("collect-button").addEventListener("click", async () => {
+            try {
+                const result = await postJSON(COLLECT_URL);
+                if (result.gold !== undefined) {
+                    document.getElementById("gold-value").textContent = result.gold;
+                }
+                if (result.elixir !== undefined) {
+                    document.getElementById("elixir-value").textContent = result.elixir;
+                }
+                showToast(result.message || "منابع جمع‌آوری شدند.");
+            } catch (error) {
+                showToast(error.message);
+            }
+        });
+
+        /* مرکز کردن نمای اولیه نقشه */
+        window.addEventListener("load", () => {
+            renderShop();
+            // ۱. پیدا کردن تالار شهر یا مرکز نقشه
+            const townHall = document.querySelector(".building.town_hall");
+            const mapElement = document.getElementById("map");
+            const viewport = document.getElementById("viewport");
+
+            // ۲. محاسبه مرکز نقشه
+            // چون نقشه ما ۵۰۰۰ در ۵۰۰۰ است، مرکز آن ۲۵۰۰ است
+            const centerX = 2500 / 2;
+            const centerY = 2500 / 2;
+
+            // ۳. تنظیم اسکرول ویوپورت روی مرکز
+            // ما باید اسکرول را طوری تنظیم کنیم که مرکز نقشه در مرکز ویوپورت قرار بگیرد
+            // فرمول: مرکز نقشه - (نصف عرض ویوپورت)
+            const viewWidth = window.innerWidth / 2;
+            const viewHeight = window.innerHeight / 2;
+
+            // اعمال اسکرول
+            viewport.scrollLeft = (2500 / 2) - viewWidth;
+            viewport.scrollTop = (2500 / 2) - viewHeight;
+
+            // ۴. اگر تالار شهر وجود دارد، اول روی آن زوم کن (اختیاری)
+            if (townHall) {
+                // این باعث می‌شود در لحظه اول، تمرکز روی تالار باشد
+                console.log("Center set to Map Center");
+            }
+        });
+
+
+        /* کشیدن نقشه با ماوس */
+        let dragging = false;
+        let lastX = 0;
+        let lastY = 0;
+
+        viewport.addEventListener("mousedown", event => {
+            if (event.target.closest("button, .building, #shop, #building-dialog")) return;
+            dragging = true;
+            lastX = event.clientX;
+            lastY = event.clientY;
+            viewport.classList.add("dragging");
+        });
+
+        window.addEventListener("mouseup", () => {
+            dragging = false;
+            viewport.classList.remove("dragging");
+        });
+
+        window.addEventListener("mousemove", event => {
+            if (!dragging) return;
+            viewport.scrollLeft -= event.clientX - lastX;
+            viewport.scrollTop -= event.clientY - lastY;
+            lastX = event.clientX;
+            lastY = event.clientY;
+        });
+        let currentScale = 0.4; // همان مقداری که در CSS دادی
+        const mapElement = document.getElementById("map");
+
+        function changeZoom(delta) {
+            currentScale = Math.min(Math.max(0.7, currentScale + delta), 2.0);
+            mapElement.style.transform = `scale(${currentScale})`;
+        }
+
+        // زوم با اسکرول موس
+        window.addEventListener("wheel", event => {
+            if (event.target.closest("#viewport") || event.target === document.body) {
+                event.preventDefault();
+                const zoomSpeed = 0.001;
+                const delta = -event.deltaY * zoomSpeed;
+                changeZoom(delta);
+            }
+        }, { passive: false });
+
+        // حرکت دادن نقشه (Panning) با کلیک و کشیدن
+        let isPanning = false;
+        let startX, startY, scrollLeft, scrollTop;
+
+        viewport.addEventListener("mousedown", (e) => {
+            if (e.target.closest(".building") || e.target.closest("button")) return;
+            isPanning = true;
+            viewport.classList.add("dragging");
+            startX = e.pageX - viewport.scrollLeft;
+            startY = e.pageY - viewport.scrollTop;
+        });
+
+        window.addEventListener("mouseup", () => {
+            isPanning = false;
+            viewport.classList.remove("dragging");
+        });
+
+        window.addEventListener("mousemove", (e) => {
+            if (!isPanning) return;
+            e.preventDefault();
+            const x = e.pageX - startX;
+            const y = e.pageY - startY;
+            viewport.scrollLeft = x;
+            viewport.scrollTop = y;
+            viewport.scrollLeft = scrollLeft - walkX;
+            viewport.scrollTop = scrollTop - walkY;
+        });
+        window.addEventListener("mouseup", () => {
+            isPanning = false;
+            viewport.classList.remove("dragging");
+        });
+
+    </script>
+</body>
+
+</html>
